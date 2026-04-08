@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📋 JClaw Tasks</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0d0d;
+    --card: #1a1a1a;
+    --card-hover: #222;
+    --text: #f0f0f0;
+    --muted: #888;
+    --critical: #ef4444;
+    --high: #f97316;
+    --medium: #eab308;
+    --low: #555;
+    --blocked: #6b7280;
+    --done-color: #22c55e;
+    --pill-bg: #2a2a2a;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
+    min-height: 100vh;
+    padding-bottom: 90px;
+  }
+
+  /* HEADER */
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--bg);
+    border-bottom: 1px solid #1f1f1f;
+    padding: 14px 16px 0;
+  }
+
+  .header-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .header-title h1 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+
+  .count-badge {
+    background: #252525;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 20px;
+    border: 1px solid #333;
+  }
+
+  /* FILTER ROWS */
+  .filter-row {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 10px;
+  }
+  .filter-row::-webkit-scrollbar { display: none; }
+
+  .filter-btn {
+    flex-shrink: 0;
+    background: #1a1a1a;
+    border: 1px solid #2e2e2e;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .filter-btn:hover { background: #222; color: var(--text); }
+  .filter-btn.active {
+    background: #2a2a2a;
+    color: var(--text);
+    border-color: #555;
+  }
+  .filter-btn.f-critical.active { border-color: var(--critical); color: var(--critical); }
+  .filter-btn.f-high.active { border-color: var(--high); color: var(--high); }
+  .filter-btn.f-blocked.active { border-color: var(--blocked); color: var(--blocked); }
+  .filter-btn.f-done.active { border-color: var(--done-color); color: var(--done-color); }
+
+  /* CATEGORY FILTERS */
+  .cat-row {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 12px;
+  }
+  .cat-row::-webkit-scrollbar { display: none; }
+
+  .cat-btn {
+    flex-shrink: 0;
+    background: transparent;
+    border: 1px solid #2a2a2a;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+  }
+  .cat-btn:hover { color: var(--text); border-color: #444; }
+  .cat-btn.active { color: var(--text); background: #252525; border-color: #555; }
+
+  /* TASK LIST */
+  .task-list {
+    padding: 12px 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* TASK CARD */
+  .task-card {
+    background: var(--card);
+    border-radius: 10px;
+    border: 1px solid #222;
+    border-left: 4px solid var(--low);
+    padding: 14px 14px 12px;
+    transition: background 0.15s;
+    cursor: default;
+  }
+  .task-card:hover { background: var(--card-hover); }
+
+  .task-card[data-priority="critical"] { border-left-color: var(--critical); }
+  .task-card[data-priority="high"] { border-left-color: var(--high); }
+  .task-card[data-priority="medium"] { border-left-color: var(--medium); }
+  .task-card[data-priority="low"] { border-left-color: var(--low); }
+  .task-card[data-status="blocked"] { border-left-color: var(--blocked); }
+  .task-card[data-status="done"] { opacity: 0.45; border-left-color: var(--done-color); }
+  .task-card[data-status="dropped"] { opacity: 0.35; border-left-color: #333; }
+
+  .task-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .task-title {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+    flex: 1;
+    color: var(--text);
+  }
+  .task-card[data-status="done"] .task-title { text-decoration: line-through; }
+
+  .task-tags {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    align-items: center;
+  }
+
+  .tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 20px;
+    background: var(--pill-bg);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  .tag-cat { color: #aaa; border: 1px solid #333; }
+  .tag-status-open { color: #60a5fa; border: 1px solid #1d4ed8; background: #1e293b; }
+  .tag-status-in_progress { color: #a78bfa; border: 1px solid #5b21b6; background: #1e1b30; }
+  .tag-status-blocked { color: var(--blocked); border: 1px solid #374151; background: #1c1f25; }
+  .tag-status-done { color: var(--done-color); border: 1px solid #166534; background: #14261e; }
+  .tag-status-dropped { color: #555; border: 1px solid #2a2a2a; }
+
+  .task-notes {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .task-notes.expanded {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+
+  /* ACTION BUTTONS */
+  .action-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .action-btn {
+    flex: 1;
+    background: #222;
+    border: 1px solid #2e2e2e;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 6px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .action-btn:hover { background: #2a2a2a; color: var(--text); }
+  .action-btn.done-btn:hover { background: #14261e; border-color: var(--done-color); color: var(--done-color); }
+  .action-btn.drop-btn:hover { background: #2a1515; border-color: #7f1d1d; color: #f87171; }
+  .action-btn.note-btn:hover { background: #1e1b30; border-color: #5b21b6; color: #a78bfa; }
+
+  /* INLINE NOTE INPUT */
+  .note-input-row {
+    margin-top: 8px;
+    display: flex;
+    gap: 6px;
+  }
+  .note-input-row input {
+    flex: 1;
+    background: #111;
+    border: 1px solid #333;
+    color: var(--text);
+    font-size: 13px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    outline: none;
+    font-family: inherit;
+  }
+  .note-input-row input:focus { border-color: #555; }
+  .note-save-btn {
+    background: #1e1b30;
+    border: 1px solid #5b21b6;
+    color: #a78bfa;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 8px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .note-save-btn:hover { background: #2a2050; }
+
+  /* SECTION HEADER */
+  .section-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #444;
+    padding: 16px 16px 4px;
+  }
+
+  /* EMPTY STATE */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: #444;
+  }
+  .empty-state .emoji { font-size: 40px; margin-bottom: 12px; }
+  .empty-state p { font-size: 14px; }
+
+  /* BOTTOM STICKY BAR */
+  .changes-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #111;
+    border-top: 1px solid #222;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    z-index: 200;
+    transform: translateY(0);
+    transition: transform 0.2s;
+  }
+  .changes-bar.hidden { transform: translateY(100%); }
+
+  .changes-count {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .changes-count span { color: var(--text); font-weight: 700; }
+
+  .copy-btn {
+    background: #1a1a2e;
+    border: 1px solid #3b3b8f;
+    color: #818cf8;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .copy-btn:hover { background: #252550; }
+  .copy-btn.copied { background: #14261e; border-color: var(--done-color); color: var(--done-color); }
+
+  /* TOAST */
+  .toast {
+    position: fixed;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%) translateY(0);
+    background: #1a1a2e;
+    border: 1px solid #3b3b8f;
+    color: #a5b4fc;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 20px;
+    z-index: 300;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-title">
+    <h1>📋 JClaw Tasks</h1>
+    <span class="count-badge" id="countBadge">— open</span>
+  </div>
+  <div class="filter-row" id="priorityFilters">
+    <button class="filter-btn active" data-filter="all">ALL</button>
+    <button class="filter-btn f-critical" data-filter="critical">🔴 CRITICAL</button>
+    <button class="filter-btn f-high" data-filter="high">🟠 HIGH</button>
+    <button class="filter-btn f-blocked" data-filter="blocked">⚫ BLOCKED</button>
+    <button class="filter-btn f-done" data-filter="done">✅ DONE</button>
+  </div>
+  <div class="cat-row" id="catFilters">
+    <button class="cat-btn active" data-cat="all">All</button>
+    <button class="cat-btn" data-cat="fundraising">Fundraising</button>
+    <button class="cat-btn" data-cat="candosa">Candosa</button>
+    <button class="cat-btn" data-cat="stoa">Stoa</button>
+    <button class="cat-btn" data-cat="jclaw">JClaw</button>
+    <button class="cat-btn" data-cat="personal">Personal</button>
+    <button class="cat-btn" data-cat="project">Project</button>
+  </div>
+</div>
+
+<div id="taskList" class="task-list"></div>
+
+<div id="changesBar" class="changes-bar hidden">
+  <div class="changes-count"><span id="changeCount">0</span> changes pending</div>
+  <button class="copy-btn" id="copyBtn">📋 Copy Update</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const TASKS = [
+  { id: "t001", title: "Draft K Fund re-engagement email", category: "fundraising", status: "open", priority: "critical", notes: "14+ days cold. Sergio + Miguel. Top-tier target for $100-150M GA round." },
+  { id: "t002", title: "Draft ISAI / Pierre Martini email", category: "fundraising", status: "open", priority: "critical", notes: "184 days cold. LOI-level contact. Needs strategic re-engagement." },
+  { id: "t003", title: "Schedule Jeff Williams (interlock.vc)", category: "fundraising", status: "in_progress", priority: "critical", notes: "Said open April 8-9. Window passed — needs reschedule." },
+  { id: "t004", title: "Add OpenAI + Google API keys", category: "jclaw", status: "in_progress", priority: "high", notes: "Waiting on JC to provide keys. Config patch ready." },
+  { id: "t005", title: "Fix Slack inbound messages", category: "jclaw", status: "open", priority: "high", notes: "groupPolicy: allowlist with no channels — blocking all inbound Slack." },
+  { id: "t006", title: "Set up iMessage", category: "jclaw", status: "blocked", priority: "medium", notes: "Needs: brew install steipete/tap/imsg on JClaw machine." },
+  { id: "t007", title: "Confirm voice calls work end-to-end", category: "jclaw", status: "blocked", priority: "medium", notes: "Cloudflare tunnel running but never confirmed a real call completed." },
+  { id: "t008", title: "Enable Tailscale Funnel", category: "jclaw", status: "blocked", priority: "medium", notes: "JC needs to add nodeAttrs to ACL + enable HTTPS at /admin/dns." },
+  { id: "t009", title: "Launch Candosa Google Ads Spain", category: "candosa", status: "in_progress", priority: "high", notes: "4 campaigns PAUSED. Need: real pricing in ad copy, Spain geo, 4 landing pages, Customer Match upload." },
+  { id: "t010", title: "Respond to Instagram hot leads", category: "candosa", status: "open", priority: "high", notes: "7-8 unanswered leads as of March 26." },
+  { id: "t011", title: "Hire Instagram/sales triager", category: "candosa", status: "in_progress", priority: "medium", notes: "Miguel has 3-4 candidates with video ready. ~€500+commission." },
+  { id: "t012", title: "Stoa — payer mix by service line", category: "stoa", status: "open", priority: "high", notes: "Need breakdown across Halfway House, Residential, Detox, IOP, PHP." },
+  { id: "t013", title: "Stoa — review A/R denial codes from Eric", category: "stoa", status: "open", priority: "high", notes: "90+ day A/R denial codes sitting unreviewed. Cash flow risk." },
+  { id: "t014", title: "Stoa — engage IMD waiver renewal counsel", category: "stoa", status: "open", priority: "critical", notes: "1115 waiver expires Dec 31 2027. 91% of revenue at risk. Need counsel NOW — 18-24mo lead time." },
+  { id: "t015", title: "Stoa — MCO credentialing research", category: "stoa", status: "open", priority: "medium", notes: "Map MCOs in LA, determine credentialing pathway to diversify from Medicaid." },
+  { id: "t016", title: "TrimFitt — complete lab panel", category: "personal", status: "open", priority: "high", notes: "Required before starting protocol: CBC, CMP, Lipids, HbA1c, Testosterone panels, etc." },
+  { id: "t017", title: "Approve Haute Retreats birthday draft", category: "personal", status: "in_progress", priority: "medium", notes: "Reply to Sabrina confirming May 9-12. Pending >5 days. 40th birthday planning." },
+  { id: "t018", title: "Build Mission Control — unified OS", category: "project", status: "open", priority: "medium", notes: "JC decision March 26: full rebuild as Command Center → Business → Relationships → Personal → JClaw Ops." },
+  { id: "t019", title: "Wire model routing (GPT/Gemini)", category: "jclaw", status: "blocked", priority: "medium", notes: "Blocked on API keys (t004). Route coding → GPT-4o, research → Gemini 2.5 Pro." },
+  { id: "t020", title: "Update jclaw-architecture.html", category: "jclaw", status: "open", priority: "low", notes: "System map needs update after today's changes." }
+];
+
+// State
+const state = {
+  tasks: JSON.parse(localStorage.getItem('jclaw-tasks-state') || 'null') || TASKS.map(t => ({...t, addedNotes: [], originalStatus: t.status})),
+  changes: JSON.parse(localStorage.getItem('jclaw-tasks-changes') || '[]'),
+  priorityFilter: 'all',
+  catFilter: 'all',
+  expandedNotes: new Set(),
+  openNoteInputs: new Set()
+};
+
+function saveState() {
+  localStorage.setItem('jclaw-tasks-state', JSON.stringify(state.tasks));
+  localStorage.setItem('jclaw-tasks-changes', JSON.stringify(state.changes));
+}
+
+function getStatusLabel(status) {
+  const map = { open: 'OPEN', in_progress: 'IN PROGRESS', blocked: 'BLOCKED', done: 'DONE', dropped: 'DROPPED' };
+  return map[status] || status.toUpperCase();
+}
+
+function getCatLabel(cat) {
+  const map = { fundraising: 'Fundraising', candosa: 'Candosa', stoa: 'Stoa', jclaw: 'JClaw', personal: 'Personal', project: 'Project' };
+  return map[cat] || cat;
+}
+
+function recordChange(task, action, note = null) {
+  // Remove prior change for same task
+  state.changes = state.changes.filter(c => c.id !== task.id);
+  state.changes.push({ id: task.id, action, note });
+  updateChangesBar();
+  saveState();
+}
+
+function updateChangesBar() {
+  const bar = document.getElementById('changesBar');
+  const count = document.getElementById('changeCount');
+  if (state.changes.length === 0) {
+    bar.classList.add('hidden');
+  } else {
+    bar.classList.remove('hidden');
+    count.textContent = state.changes.length;
+  }
+}
+
+function buildChangeText() {
+  return state.changes.map(c => {
+    if (c.action === 'done') return `${c.id}✅`;
+    if (c.action === 'dropped') return `${c.id}❌`;
+    if (c.action === 'note') return `note:${c.id} "${c.note}"`;
+    return `${c.id}(${c.action})`;
+  }).join(' ');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function markDone(taskId) {
+  const task = state.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  task.status = task.status === 'done' ? task.originalStatus : 'done';
+  if (task.status === 'done') {
+    recordChange(task, 'done');
+  } else {
+    state.changes = state.changes.filter(c => c.id !== taskId);
+    updateChangesBar();
+    saveState();
+  }
+  render();
+}
+
+function markDropped(taskId) {
+  const task = state.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  task.status = task.status === 'dropped' ? task.originalStatus : 'dropped';
+  if (task.status === 'dropped') {
+    recordChange(task, 'dropped');
+  } else {
+    state.changes = state.changes.filter(c => c.id !== taskId);
+    updateChangesBar();
+    saveState();
+  }
+  render();
+}
+
+function toggleNoteInput(taskId) {
+  if (state.openNoteInputs.has(taskId)) {
+    state.openNoteInputs.delete(taskId);
+  } else {
+    state.openNoteInputs.add(taskId);
+  }
+  render();
+}
+
+function saveNote(taskId) {
+  const input = document.getElementById(`note-input-${taskId}`);
+  if (!input || !input.value.trim()) return;
+  const task = state.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  const noteText = input.value.trim();
+  task.addedNotes = task.addedNotes || [];
+  task.addedNotes.push(noteText);
+  recordChange(task, 'note', noteText);
+  state.openNoteInputs.delete(taskId);
+  showToast('📝 Note saved');
+  render();
+}
+
+function toggleNotes(taskId) {
+  if (state.expandedNotes.has(taskId)) {
+    state.expandedNotes.delete(taskId);
+  } else {
+    state.expandedNotes.add(taskId);
+  }
+  const el = document.querySelector(`[data-task-id="${taskId}"] .task-notes`);
+  if (el) el.classList.toggle('expanded', state.expandedNotes.has(taskId));
+}
+
+function getFilteredTasks() {
+  const pf = state.priorityFilter;
+  const cf = state.catFilter;
+
+  return state.tasks.filter(task => {
+    // Category filter
+    if (cf !== 'all' && task.category !== cf) return false;
+
+    // Priority filter
+    if (pf === 'all') {
+      // Show everything except dropped (unless viewing ALL)
+      return task.status !== 'dropped';
+    }
+    if (pf === 'critical') return task.priority === 'critical' && task.status !== 'done' && task.status !== 'dropped';
+    if (pf === 'high') return task.priority === 'high' && task.status !== 'done' && task.status !== 'dropped';
+    if (pf === 'blocked') return task.status === 'blocked';
+    if (pf === 'done') return task.status === 'done' || task.status === 'dropped';
+    return true;
+  });
+}
+
+function sortTasks(tasks) {
+  const priorityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
+  const statusOrder = { open: 0, in_progress: 1, blocked: 2, done: 10, dropped: 11 };
+  return [...tasks].sort((a, b) => {
+    const sa = statusOrder[a.status] ?? 5;
+    const sb = statusOrder[b.status] ?? 5;
+    if (sa !== sb) return sa - sb;
+    return (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9);
+  });
+}
+
+function renderCard(task) {
+  const notes = [task.notes, ...(task.addedNotes || [])].filter(Boolean).join(' · ');
+  const expanded = state.expandedNotes.has(task.id);
+  const noteOpen = state.openNoteInputs.has(task.id);
+  const isDone = task.status === 'done';
+  const isDropped = task.status === 'dropped';
+
+  const priorityForBorder = task.status === 'blocked' ? task.status : task.priority;
+
+  return `
+    <div class="task-card" data-priority="${task.priority}" data-status="${task.status}" data-task-id="${task.id}">
+      <div class="task-header">
+        <div class="task-title">${isDropped ? '❌ ' : ''}${task.title}</div>
+      </div>
+      <div class="task-tags">
+        <span class="tag tag-cat">${getCatLabel(task.category)}</span>
+        <span class="tag tag-status-${task.status}">${getStatusLabel(task.status)}</span>
+        ${task.addedNotes && task.addedNotes.length > 0 ? '<span class="tag" style="color:#a78bfa;border-color:#5b21b6;background:#1e1b30">✏️ +note</span>' : ''}
+      </div>
+      ${notes ? `<div class="task-notes${expanded ? ' expanded' : ''}" onclick="toggleNotes('${task.id}')">${notes}</div>` : ''}
+      <div class="action-row">
+        <button class="action-btn done-btn" onclick="markDone('${task.id}')">
+          ${isDone ? '↩️ Undo' : '✅ Done'}
+        </button>
+        <button class="action-btn drop-btn" onclick="markDropped('${task.id}')">
+          ${isDropped ? '↩️ Restore' : '❌ Drop'}
+        </button>
+        <button class="action-btn note-btn" onclick="toggleNoteInput('${task.id}')">
+          ✏️ Note
+        </button>
+      </div>
+      ${noteOpen ? `
+        <div class="note-input-row">
+          <input type="text" id="note-input-${task.id}" placeholder="Add a note…" onkeydown="if(event.key==='Enter')saveNote('${task.id}')">
+          <button class="note-save-btn" onclick="saveNote('${task.id}')">Save</button>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function updateCountBadge() {
+  const open = state.tasks.filter(t => t.status !== 'done' && t.status !== 'dropped').length;
+  document.getElementById('countBadge').textContent = `${open} open`;
+}
+
+function render() {
+  const filtered = sortTasks(getFilteredTasks());
+  const list = document.getElementById('taskList');
+
+  updateCountBadge();
+  updateChangesBar();
+
+  if (filtered.length === 0) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <div class="emoji">🎉</div>
+        <p>Nothing here — all clear!</p>
+      </div>
+    `;
+    return;
+  }
+
+  list.innerHTML = filtered.map(renderCard).join('');
+
+  // Restore expanded states
+  state.expandedNotes.forEach(id => {
+    const el = document.querySelector(`[data-task-id="${id}"] .task-notes`);
+    if (el) el.classList.add('expanded');
+  });
+}
+
+// Filter button handlers
+document.getElementById('priorityFilters').addEventListener('click', e => {
+  const btn = e.target.closest('[data-filter]');
+  if (!btn) return;
+  document.querySelectorAll('#priorityFilters .filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.priorityFilter = btn.dataset.filter;
+  render();
+});
+
+document.getElementById('catFilters').addEventListener('click', e => {
+  const btn = e.target.closest('[data-cat]');
+  if (!btn) return;
+  document.querySelectorAll('#catFilters .cat-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.catFilter = btn.dataset.cat;
+  render();
+});
+
+// Copy button
+document.getElementById('copyBtn').addEventListener('click', () => {
+  const text = buildChangeText();
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.classList.add('copied');
+    btn.textContent = '✅ Copied!';
+    showToast('Copied to clipboard');
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.textContent = '📋 Copy Update';
+    }, 2000);
+  }).catch(() => {
+    // Fallback
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('Copied!');
+  });
+});
+
+// Init
+render();
+</script>
+</body>
+</html>
